@@ -1,0 +1,785 @@
+import { useState, useMemo } from "react"
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from "recharts"
+
+const GOLD = "#C9A84C"
+const BLACK = "#0D0D0D"
+const WHITE = "#FAFAFA"
+const LIGHT = "#F5F3EE"
+const GRAY = "#888"
+
+const INITIAL_PRODUCTS = [
+  { id: 1, name: "Cashmere Overcoat", category: "Men", price: 12500, sizes: ["S","M","L","XL"], colors: ["Charcoal","Camel","Black"], stock: 8, image: "🧥", description: "Handcrafted from the finest Mongolian cashmere with a hand-stitched silk lining and mother-of-pearl buttons. Timeless silhouette engineered for the modern connoisseur." },
+  { id: 2, name: "Silk Evening Gown", category: "Women", price: 18000, sizes: ["XS","S","M","L"], colors: ["Ivory","Champagne","Midnight"], stock: 4, image: "👗", description: "Pure silk charmeuse with hand-sewn crystal details at the neckline. Each gown is finished by a master atelier in under 72 hours." },
+  { id: 3, name: "Heritage Leather Bag", category: "Accessories", price: 8500, sizes: ["One Size"], colors: ["Tan","Black","Burgundy"], stock: 12, image: "👜", description: "Full-grain Italian leather with solid brass hardware and a hand-stitched gusset. Develops a distinguished patina with age." },
+  { id: 4, name: "Merino Turtleneck", category: "Men", price: 4200, sizes: ["S","M","L","XL","XXL"], colors: ["Ivory","Navy","Slate"], stock: 20, image: "🧶", description: "Superfine 18.5-micron merino wool in a relaxed fit. Naturally temperature-regulating, odor-resistant, and incredibly soft against skin." },
+  { id: 5, name: "Tailored Blazer", category: "Women", price: 9800, sizes: ["XS","S","M","L","XL"], colors: ["Cream","Black","Blush"], stock: 7, image: "🥻", description: "Hand-finished Italian wool with a full silk lining and functioning buttonholes. The silhouette is structured at the shoulder, relaxed through the body." },
+  { id: 6, name: "Gold Cufflinks Set", category: "Accessories", price: 3200, sizes: ["One Size"], colors: ["Gold","Silver"], stock: 15, image: "✨", description: "18K gold-plated with inlaid mother of pearl. Presented in a hand-stitched leather box — the perfect gift of quiet authority." },
+  { id: 7, name: "Kids Formal Suit", category: "Kids", ages: ["2-3Y","4-5Y","6-7Y","8-9Y","10-11Y"], price: 5500, colors: ["Navy","Charcoal"], stock: 9, image: "👔", description: "Miniature craftsmanship with a premium wool-blend fabric, satin lapel, and a fully functional single button. For the youngest gentleman in the room." },
+  { id: 8, name: "Cashmere Baby Set", category: "Kids", ages: ["0-6M","6-12M","1-2Y"], price: 2800, colors: ["Ivory","Soft Pink","Sky Blue"], stock: 3, image: "🌸", description: "Hypoallergenic Mongolian cashmere for the most delicate skin. Set includes a romper, cardigan, and matching bonnet." },
+]
+
+const WEEKLY_DATA = [
+  { day: "Mon", revenue: 42000 },{ day: "Tue", revenue: 58000 },{ day: "Wed", revenue: 35000 },
+  { day: "Thu", revenue: 72000 },{ day: "Fri", revenue: 89000 },{ day: "Sat", revenue: 110000 },{ day: "Sun", revenue: 95000 },
+]
+const MONTHLY_DATA = [
+  { month: "Nov", revenue: 820000 },{ month: "Dec", revenue: 1400000 },{ month: "Jan", revenue: 940000 },
+  { month: "Feb", revenue: 1100000 },{ month: "Mar", revenue: 980000 },{ month: "Apr", revenue: 1250000 },
+]
+const INITIAL_ORDERS = [
+  { id: "ORD-2601", customer: "Priya Sharma", items: "Silk Evening Gown (Ivory, S)", amount: 18000, status: "new", date: "Apr 17" },
+  { id: "ORD-2600", customer: "Arav Mehta", items: "Cashmere Overcoat (Black, L)", amount: 12500, status: "confirmed", date: "Apr 16" },
+  { id: "ORD-2599", customer: "Zara Khan", items: "Heritage Leather Bag (Tan)", amount: 8500, status: "new", date: "Apr 16" },
+  { id: "ORD-2598", customer: "Rohan Das", items: "Merino Turtleneck ×2 (Navy, L)", amount: 8400, status: "shipped", date: "Apr 15" },
+  { id: "ORD-2597", customer: "Ananya Iyer", items: "Tailored Blazer (Cream, M)", amount: 9800, status: "shipped", date: "Apr 14" },
+]
+
+export default function App() {
+  const [panel, setPanel] = useState("store")
+  const [storePage, setStorePage] = useState("home")
+  const [adminPage, setAdminPage] = useState("dashboard")
+  const [selectedProduct, setSelectedProduct] = useState(null)
+  const [cart, setCart] = useState([])
+  const [filters, setFilters] = useState({ category: "All", priceMax: 20000, color: "All" })
+  const [selectedSize, setSelectedSize] = useState(null)
+  const [selectedColor, setSelectedColor] = useState(null)
+  const [checkoutStep, setCheckoutStep] = useState(1)
+  const [orders, setOrders] = useState(INITIAL_ORDERS)
+  const [products, setProducts] = useState(INITIAL_PRODUCTS)
+  const [chartView, setChartView] = useState("week")
+  const [shippingInfo, setShippingInfo] = useState({ name: "", address: "", city: "", pincode: "", phone: "", email: "" })
+  const [storeSettings, setStoreSettings] = useState({
+    name: "The Shop", tagline: "LUXURY WEAR", logoChar: "S",
+    address: "12, Nungambakkam High Road, Chennai 600034",
+    email: "hello@theshop.in", phone: "+91 44 4000 1234", returnDays: "30", currency: "INR",
+  })
+  const [settingsSaved, setSettingsSaved] = useState(false)
+  const [showAddProduct, setShowAddProduct] = useState(false)
+  const [newProd, setNewProd] = useState({ name:"", category:"Men", price:"", stock:"", description:"" })
+  const [orderFilter, setOrderFilter] = useState("all")
+
+  const s = {
+    btn: { background: BLACK, color: WHITE, border: "none", padding: "13px 32px", cursor: "pointer", fontSize: 11, letterSpacing: "2px", textTransform: "uppercase", fontFamily: "inherit", display: "inline-block" },
+    btnGold: { background: GOLD, color: BLACK, border: "none", padding: "13px 32px", cursor: "pointer", fontSize: 11, letterSpacing: "2px", textTransform: "uppercase", fontFamily: "inherit", display: "inline-block" },
+    btnOutline: { background: "transparent", color: BLACK, border: `1px solid #ccc`, padding: "11px 28px", cursor: "pointer", fontSize: 11, letterSpacing: "2px", textTransform: "uppercase", fontFamily: "inherit", display: "inline-block" },
+    btnOutlineDark: { background: "transparent", color: "#999", border: `1px solid #333`, padding: "7px 20px", cursor: "pointer", fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", fontFamily: "inherit", display: "inline-block" },
+    input: { width: "100%", padding: "11px 14px", border: "1px solid #ddd", background: WHITE, fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box", color: BLACK },
+    inputDark: { width: "100%", padding: "11px 14px", border: "1px solid #2a2a2a", background: "#161616", fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box", color: WHITE },
+    label: { fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", color: GRAY, display: "block", marginBottom: 8 },
+    labelDark: { fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", color: "#555", display: "block", marginBottom: 8 },
+    tag: { padding: "5px 14px", fontSize: 10, letterSpacing: "1px", textTransform: "uppercase", border: "1px solid #ddd", cursor: "pointer", display: "inline-block", userSelect: "none" },
+    tagActive: { padding: "5px 14px", fontSize: 10, letterSpacing: "1px", textTransform: "uppercase", border: `1px solid ${GOLD}`, background: GOLD, color: BLACK, cursor: "pointer", display: "inline-block", userSelect: "none" },
+  }
+
+  const go = (page) => { setStorePage(page); window.scrollTo(0,0) }
+  const goProduct = (p) => { setSelectedProduct(p); setSelectedSize(null); setSelectedColor(null); go("product") }
+
+  const filteredProducts = useMemo(() => products.filter(p => {
+    if (filters.category !== "All" && p.category !== filters.category) return false
+    if (p.price > filters.priceMax) return false
+    if (filters.color !== "All" && !(p.colors||[]).some(c => c.toLowerCase().includes(filters.color.toLowerCase()))) return false
+    return true
+  }), [products, filters])
+
+  const cartTotal = cart.reduce((s,i) => s + i.price * i.qty, 0)
+  const cartCount = cart.reduce((s,i) => s + i.qty, 0)
+
+  const addToCart = () => {
+    const existing = cart.find(i => i.id === selectedProduct.id && i.size === selectedSize && i.color === selectedColor)
+    if (existing) setCart(cart.map(i => i === existing ? { ...i, qty: i.qty + 1 } : i))
+    else setCart([...cart, { ...selectedProduct, size: selectedSize, color: selectedColor, qty: 1 }])
+    go("cart")
+  }
+
+  const filteredOrders = orderFilter === "all" ? orders : orders.filter(o => o.status === orderFilter)
+  const statusStyle = (st) => {
+    const m = { new: ["#1a0d2e","#a78bfa","#3a1a6a"], confirmed: ["#0d2e1d","#4caf50","#1a5a3a"], shipped: ["#0d1a2e","#64b5f6","#1a3a6a"] }
+    const [bg,col,border] = m[st] || m.new
+    return { fontSize: 9, padding: "4px 12px", letterSpacing: "1.5px", background: bg, color: col, border: `1px solid ${border}`, textTransform: "uppercase" }
+  }
+
+  // ─── NAV ───────────────────────────────────────────────────────────────────
+  const isAdmin = panel === "admin"
+  const Nav = () => (
+    <nav style={{ position: "sticky", top: 0, zIndex: 100, background: isAdmin ? "#060606" : WHITE, borderBottom: `1px solid ${isAdmin ? "#1a1a1a" : "#efefef"}`, padding: "0 40px", display: "flex", alignItems: "center", justifyContent: "space-between", height: 64, gap: 24 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 48 }}>
+        <div style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }} onClick={() => { setPanel("store"); go("home") }}>
+          <div style={{ width: 36, height: 36, background: GOLD, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: BLACK, fontSize: 18, flexShrink: 0 }}>{storeSettings.logoChar}</div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: "4px", color: isAdmin ? WHITE : BLACK, lineHeight: 1.1 }}>{storeSettings.name.toUpperCase()}</div>
+            <div style={{ fontSize: 8, letterSpacing: "5px", color: GOLD, lineHeight: 1.2 }}>{storeSettings.tagline}</div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 28 }}>
+          {!isAdmin ? ["home","shop"].map(p => (
+            <span key={p} onClick={() => go(p)} style={{ fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", cursor: "pointer", color: storePage === p ? GOLD : (isAdmin ? "#aaa" : BLACK), fontWeight: storePage === p ? 600 : 400, paddingBottom: 2, borderBottom: storePage === p ? `1px solid ${GOLD}` : "1px solid transparent" }}>{p}</span>
+          )) : ["dashboard","inventory","orders","settings"].map(p => (
+            <span key={p} onClick={() => setAdminPage(p)} style={{ fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", cursor: "pointer", color: adminPage === p ? GOLD : "#555", fontWeight: adminPage === p ? 600 : 400, paddingBottom: 2, borderBottom: adminPage === p ? `1px solid ${GOLD}` : "1px solid transparent" }}>{p}</span>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 24, alignItems: "center" }}>
+        {!isAdmin && <>
+          <span onClick={() => go("returns")} style={{ fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", cursor: "pointer", color: GRAY }}>Returns</span>
+          <span onClick={() => go("terms")} style={{ fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", cursor: "pointer", color: GRAY }}>Terms</span>
+          <span onClick={() => go("cart")} style={{ cursor: "pointer", fontSize: 10, letterSpacing: "2px", textTransform: "uppercase", color: BLACK, position: "relative" }}>
+            Cart {cartCount > 0 && <span style={{ background: GOLD, color: BLACK, borderRadius: "50%", fontSize: 9, padding: "1px 6px", marginLeft: 4, fontWeight: 700 }}>{cartCount}</span>}
+          </span>
+        </>}
+        <button onClick={() => { setPanel(isAdmin ? "store" : "admin") }} style={isAdmin ? { ...s.btnOutlineDark } : { ...s.btnOutline, padding: "7px 20px", fontSize: 10 }}>
+          {isAdmin ? "← Store" : "Admin ›"}
+        </button>
+      </div>
+    </nav>
+  )
+
+  // ─── HOME ──────────────────────────────────────────────────────────────────
+  const HomePage = () => (
+    <div>
+      <div style={{ background: BLACK, color: WHITE, padding: "100px 40px 120px", textAlign: "center", position: "relative", overflow: "hidden" }}>
+        <div style={{ fontSize: 9, letterSpacing: "7px", color: GOLD, marginBottom: 24 }}>NEW SEASON — COLLECTION 2026</div>
+        <h1 style={{ fontSize: 60, fontWeight: 300, margin: "0 0 20px", lineHeight: 1.1, letterSpacing: "-1px" }}>
+          Dressed for<br /><em style={{ fontStyle: "italic", color: GOLD, fontWeight: 300 }}>distinction.</em>
+        </h1>
+        <p style={{ fontSize: 15, color: "#888", maxWidth: 440, margin: "0 auto 44px", lineHeight: 1.9 }}>
+          Curated luxury wear crafted for those who understand that true elegance is never an accident.
+        </p>
+        <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+          <button style={s.btnGold} onClick={() => go("shop")}>Explore Collection</button>
+          <button style={{ ...s.btnOutline, color: "#888", borderColor: "#333" }}>Our Story</button>
+        </div>
+        <div style={{ position: "absolute", top: -100, right: -100, width: 500, height: 500, border: "1px solid #1a1a1a", borderRadius: "50%", pointerEvents: "none" }} />
+        <div style={{ position: "absolute", bottom: -120, left: -80, width: 360, height: 360, border: "1px solid #181818", borderRadius: "50%", pointerEvents: "none" }} />
+      </div>
+
+      <div style={{ padding: "80px 40px", maxWidth: 1200, margin: "0 auto" }}>
+        <div style={{ textAlign: "center", marginBottom: 56 }}>
+          <div style={{ fontSize: 9, letterSpacing: "5px", color: GOLD, marginBottom: 12 }}>SHOP BY CATEGORY</div>
+          <h2 style={{ fontSize: 30, fontWeight: 300, margin: 0 }}>Collections</h2>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24 }}>
+          {[
+            { cat: "Men", icon: "🧥", bg: "#111418", count: products.filter(p=>p.category==="Men").length },
+            { cat: "Women", icon: "👗", bg: "#18100f", count: products.filter(p=>p.category==="Women").length },
+            { cat: "Kids", icon: "👔", bg: "#0f160f", count: products.filter(p=>p.category==="Kids").length },
+            { cat: "Accessories", icon: "👜", bg: "#18160a", count: products.filter(p=>p.category==="Accessories").length },
+          ].map(({ cat, icon, bg, count }) => (
+            <div key={cat} onClick={() => { setFilters({...filters, category: cat}); go("shop") }}
+              style={{ background: bg, color: WHITE, padding: "52px 24px", textAlign: "center", cursor: "pointer", border: "1px solid #1a1a1a", transition: "border-color 0.2s" }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = GOLD }} onMouseLeave={e => { e.currentTarget.style.borderColor = "#1a1a1a" }}>
+              <div style={{ fontSize: 44, marginBottom: 16 }}>{icon}</div>
+              <div style={{ fontSize: 11, letterSpacing: "4px", textTransform: "uppercase", marginBottom: 8 }}>{cat}</div>
+              <div style={{ fontSize: 10, color: GOLD, letterSpacing: "1px" }}>{count} pieces</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ background: LIGHT, padding: "80px 0" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 40px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 48 }}>
+            <div>
+              <div style={{ fontSize: 9, letterSpacing: "5px", color: GOLD, marginBottom: 10 }}>CURATED SELECTION</div>
+              <h2 style={{ fontSize: 28, fontWeight: 300, margin: 0 }}>Featured Pieces</h2>
+            </div>
+            <button style={s.btnOutline} onClick={() => go("shop")}>View All</button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24 }}>
+            {products.slice(0, 4).map(p => <ProductCard key={p.id} product={p} />)}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ background: GOLD, padding: "48px 40px", textAlign: "center" }}>
+        <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: "5px", color: BLACK }}>FREE DELIVERY &nbsp;·&nbsp; EASY RETURNS &nbsp;·&nbsp; LUXURY PACKAGING &nbsp;·&nbsp; COMPLIMENTARY MONOGRAMMING</div>
+      </div>
+    </div>
+  )
+
+  const ProductCard = ({ product: p }) => (
+    <div style={{ background: WHITE, cursor: "pointer", transition: "box-shadow 0.2s" }}
+      onClick={() => goProduct(p)}
+      onMouseEnter={e => e.currentTarget.style.boxShadow = "0 8px 40px rgba(0,0,0,0.08)"}
+      onMouseLeave={e => e.currentTarget.style.boxShadow = "none"}>
+      <div style={{ background: LIGHT, height: 220, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 80, position: "relative" }}>
+        {p.image}
+        {p.stock <= 4 && <div style={{ position: "absolute", top: 12, right: 12, background: "#b71c1c", color: WHITE, fontSize: 8, padding: "4px 10px", letterSpacing: "1.5px" }}>LOW STOCK</div>}
+      </div>
+      <div style={{ padding: "16px 18px 20px" }}>
+        <div style={{ fontSize: 9, letterSpacing: "2.5px", color: GRAY, marginBottom: 6, textTransform: "uppercase" }}>{p.category}</div>
+        <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8, lineHeight: 1.3 }}>{p.name}</div>
+        <div style={{ fontSize: 15, color: GOLD, fontWeight: 600 }}>₹{p.price.toLocaleString()}</div>
+      </div>
+    </div>
+  )
+
+  // ─── SHOP ──────────────────────────────────────────────────────────────────
+  const ShopPage = () => (
+    <div style={{ display: "flex", minHeight: "calc(100vh - 64px)" }}>
+      <div style={{ width: 256, borderRight: "1px solid #efefef", padding: "40px 28px", flexShrink: 0 }}>
+        <div style={{ marginBottom: 36 }}>
+          <div style={s.label}>Category</div>
+          {["All","Men","Women","Kids","Accessories"].map(cat => (
+            <div key={cat} onClick={() => setFilters({ ...filters, category: cat })}
+              style={{ fontSize: 13, cursor: "pointer", padding: "7px 0", borderBottom: "1px solid transparent", color: filters.category === cat ? GOLD : BLACK, fontWeight: filters.category === cat ? 600 : 400, letterSpacing: filters.category === cat ? "0.5px" : 0, transition: "color 0.15s" }}>
+              {cat}
+            </div>
+          ))}
+        </div>
+        <div style={{ marginBottom: 36 }}>
+          <div style={s.label}>Max Price — ₹{filters.priceMax.toLocaleString()}</div>
+          <input type="range" min={1000} max={20000} step={500} value={filters.priceMax} onChange={e => setFilters({ ...filters, priceMax: Number(e.target.value) })} style={{ width: "100%" }} />
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: GRAY, marginTop: 4 }}>
+            <span>₹1,000</span><span>₹20,000</span>
+          </div>
+        </div>
+        <div style={{ marginBottom: 36 }}>
+          <div style={s.label}>Color</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {["All","Black","White","Ivory","Navy","Gold","Tan","Charcoal"].map(col => (
+              <span key={col} onClick={() => setFilters({ ...filters, color: col })} style={filters.color === col ? s.tagActive : s.tag}>{col}</span>
+            ))}
+          </div>
+        </div>
+        <button style={{ ...s.btnOutline, fontSize: 10, padding: "8px 20px" }} onClick={() => setFilters({ category: "All", priceMax: 20000, color: "All" })}>Clear All</button>
+      </div>
+      <div style={{ flex: 1, padding: "40px 48px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 40 }}>
+          <div>
+            <h2 style={{ fontSize: 26, fontWeight: 300, margin: "0 0 4px" }}>{filters.category === "All" ? "All Pieces" : filters.category}</h2>
+            <div style={{ fontSize: 11, color: GRAY, letterSpacing: "1px" }}>{filteredProducts.length} items</div>
+          </div>
+        </div>
+        {filteredProducts.length === 0
+          ? <div style={{ textAlign: "center", padding: "100px 0", color: GRAY }}><div style={{ fontSize: 48, marginBottom: 16 }}>🔍</div><div>No pieces match your filters</div></div>
+          : <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 24 }}>{filteredProducts.map(p => <ProductCard key={p.id} product={p} />)}</div>}
+      </div>
+    </div>
+  )
+
+  // ─── PRODUCT DETAIL ────────────────────────────────────────────────────────
+  const ProductPage = () => {
+    const p = selectedProduct; if (!p) return null
+    const opts = p.sizes || p.ages || []
+    const canAdd = selectedSize !== null && selectedColor !== null
+    return (
+      <div style={{ padding: "72px 40px", maxWidth: 1100, margin: "0 auto" }}>
+        <div style={{ fontSize: 11, color: GRAY, marginBottom: 32, cursor: "pointer" }} onClick={() => go("shop")}>← Back to Shop</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 80, alignItems: "start" }}>
+          <div>
+            <div style={{ background: LIGHT, height: 520, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 120 }}>{p.image}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginTop: 12 }}>
+              {[1,2,3].map(i => <div key={i} style={{ background: LIGHT, height: 100, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36, opacity: 0.6 }}>{p.image}</div>)}
+            </div>
+          </div>
+          <div style={{ paddingTop: 8 }}>
+            <div style={{ fontSize: 9, letterSpacing: "3px", color: GOLD, marginBottom: 14, textTransform: "uppercase" }}>{p.category}</div>
+            <h1 style={{ fontSize: 34, fontWeight: 300, margin: "0 0 14px", lineHeight: 1.2 }}>{p.name}</h1>
+            <div style={{ fontSize: 26, color: GOLD, fontWeight: 600, marginBottom: 28 }}>₹{p.price.toLocaleString()}</div>
+            <p style={{ fontSize: 14, color: "#555", lineHeight: 1.9, marginBottom: 36 }}>{p.description}</p>
+
+            <div style={{ marginBottom: 28 }}>
+              <div style={{ ...s.label, marginBottom: 12 }}>
+                {p.ages ? "Age / Size" : "Size"}
+                {!selectedSize && <span style={{ color: "#c62828", marginLeft: 8, fontSize: 9 }}>— please select</span>}
+              </div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                {opts.map(sz => <span key={sz} onClick={() => setSelectedSize(sz)} style={selectedSize === sz ? s.tagActive : s.tag}>{sz}</span>)}
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 36 }}>
+              <div style={{ ...s.label, marginBottom: 12 }}>
+                Color
+                {!selectedColor && <span style={{ color: "#c62828", marginLeft: 8, fontSize: 9 }}>— please select</span>}
+              </div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                {p.colors.map(col => <span key={col} onClick={() => setSelectedColor(col)} style={selectedColor === col ? s.tagActive : s.tag}>{col}</span>)}
+              </div>
+            </div>
+
+            {!canAdd && (
+              <div style={{ background: "#fffbf0", border: "1px solid #ffe082", padding: "12px 18px", fontSize: 12, color: "#795548", marginBottom: 24, lineHeight: 1.6 }}>
+                Please select both a size and colour to add this piece to your cart.
+              </div>
+            )}
+
+            <button style={{ ...s.btn, width: "100%", padding: "16px", opacity: canAdd ? 1 : 0.35, cursor: canAdd ? "pointer" : "not-allowed", fontSize: 11, letterSpacing: "3px" }} onClick={canAdd ? addToCart : undefined}>
+              {canAdd ? "Add to Cart" : "Select Options to Continue"}
+            </button>
+            <div style={{ marginTop: 20, display: "flex", gap: 28, fontSize: 11, color: GRAY }}>
+              <span>✓ Free delivery</span><span>✓ {storeSettings.returnDays}-day returns</span><span>✓ {p.stock} in stock</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ─── CART ──────────────────────────────────────────────────────────────────
+  const CartPage = () => (
+    <div style={{ padding: "72px 40px", maxWidth: 1100, margin: "0 auto" }}>
+      <h2 style={{ fontSize: 28, fontWeight: 300, marginBottom: 48 }}>Your Cart {cartCount > 0 && `(${cartCount} item${cartCount > 1 ? "s" : ""})`}</h2>
+      {cart.length === 0
+        ? <div style={{ textAlign: "center", padding: "100px 0" }}>
+            <div style={{ fontSize: 56, marginBottom: 20 }}>🛒</div>
+            <div style={{ fontSize: 16, color: GRAY, marginBottom: 28 }}>Your cart is empty</div>
+            <button style={s.btn} onClick={() => go("shop")}>Continue Shopping</button>
+          </div>
+        : <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 56 }}>
+            <div>
+              {cart.map((item, i) => (
+                <div key={i} style={{ display: "flex", gap: 28, padding: "28px 0", borderBottom: "1px solid #f0f0f0" }}>
+                  <div style={{ width: 88, height: 88, background: LIGHT, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 40, flexShrink: 0 }}>{item.image}</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 15, fontWeight: 500 }}>{item.name}</div>
+                    <div style={{ fontSize: 12, color: GRAY, marginTop: 4 }}>{item.color} · {item.size}</div>
+                    <div style={{ fontSize: 15, color: GOLD, marginTop: 10, fontWeight: 600 }}>₹{item.price.toLocaleString()}</div>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 12 }}>
+                    <div style={{ display: "flex", gap: 14, alignItems: "center", border: "1px solid #eee", padding: "4px 12px" }}>
+                      <span style={{ cursor: "pointer", fontSize: 16, lineHeight: 1 }} onClick={() => setCart(cart.map((it,idx) => idx===i ? {...it,qty:Math.max(1,it.qty-1)} : it))}>−</span>
+                      <span style={{ fontSize: 13, minWidth: 16, textAlign: "center" }}>{item.qty}</span>
+                      <span style={{ cursor: "pointer", fontSize: 16, lineHeight: 1 }} onClick={() => setCart(cart.map((it,idx) => idx===i ? {...it,qty:it.qty+1} : it))}>+</span>
+                    </div>
+                    <span style={{ cursor: "pointer", fontSize: 10, color: "#c62828", letterSpacing: "1.5px", textTransform: "uppercase" }} onClick={() => setCart(cart.filter((_,idx) => idx!==i))}>Remove</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{ background: LIGHT, padding: 36, alignSelf: "start" }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "3px", textTransform: "uppercase", marginBottom: 24 }}>Order Summary</div>
+              {cart.map((item,i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", marginBottom: 12, fontSize: 13 }}>
+                  <span style={{ color: "#555" }}>{item.name} × {item.qty}</span>
+                  <span>₹{(item.price * item.qty).toLocaleString()}</span>
+                </div>
+              ))}
+              <div style={{ borderTop: "1px solid #ddd", margin: "20px 0", paddingTop: 20, display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 600 }}>
+                <span>Total</span><span style={{ color: GOLD }}>₹{cartTotal.toLocaleString()}</span>
+              </div>
+              <div style={{ fontSize: 11, color: GRAY, marginBottom: 20 }}>Taxes included. Shipping calculated at checkout.</div>
+              <button style={{ ...s.btn, width: "100%", padding: 16, letterSpacing: "3px" }} onClick={() => { setCheckoutStep(1); go("checkout") }}>Checkout</button>
+            </div>
+          </div>}
+    </div>
+  )
+
+  // ─── CHECKOUT ──────────────────────────────────────────────────────────────
+  const CheckoutPage = () => {
+    if (checkoutStep === 3) return (
+      <div style={{ padding: "120px 40px", textAlign: "center", maxWidth: 600, margin: "0 auto" }}>
+        <div style={{ width: 80, height: 80, background: GOLD, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 32px", fontSize: 32, color: BLACK, fontWeight: 700 }}>✓</div>
+        <h1 style={{ fontSize: 32, fontWeight: 300, marginBottom: 12 }}>Order Confirmed</h1>
+        <div style={{ fontSize: 13, color: GRAY, marginBottom: 8, letterSpacing: "1px" }}>Order #ORD-{(Math.floor(Math.random()*900)+100)}</div>
+        <p style={{ fontSize: 15, color: "#555", lineHeight: 1.9, margin: "20px auto 40px", maxWidth: 400 }}>Thank you for your order. A confirmation will be sent to your email with tracking details within 24 hours.</p>
+        <button style={s.btn} onClick={() => { setCart([]); go("home") }}>Continue Shopping</button>
+      </div>
+    )
+    return (
+      <div style={{ padding: "72px 40px", maxWidth: 1000, margin: "0 auto" }}>
+        <h2 style={{ fontSize: 26, fontWeight: 300, marginBottom: 12 }}>Checkout</h2>
+        <div style={{ display: "flex", gap: 40, marginBottom: 48, alignItems: "center" }}>
+          {["Shipping Details","Review & Confirm"].map((step, i) => (
+            <div key={step} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ width: 26, height: 26, borderRadius: "50%", background: checkoutStep > i ? GOLD : checkoutStep === i+1 ? BLACK : "#ddd", color: checkoutStep > i ? BLACK : WHITE, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 600, flexShrink: 0 }}>
+                {checkoutStep > i ? "✓" : i+1}
+              </div>
+              <span style={{ fontSize: 11, letterSpacing: "1.5px", textTransform: "uppercase", color: checkoutStep === i+1 ? BLACK : GRAY }}>{step}</span>
+              {i < 1 && <span style={{ color: "#ddd", marginLeft: 8 }}>—</span>}
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: 56 }}>
+          <div>
+            {checkoutStep === 1 && (
+              <div style={{ display: "grid", gap: 20 }}>
+                <div>
+                  <label style={s.label}>Full Name</label>
+                  <input style={s.input} value={shippingInfo.name} onChange={e => setShippingInfo({...shippingInfo, name: e.target.value})} placeholder="Your full name" />
+                </div>
+                <div>
+                  <label style={s.label}>Email Address</label>
+                  <input style={s.input} value={shippingInfo.email} onChange={e => setShippingInfo({...shippingInfo, email: e.target.value})} placeholder="email@example.com" />
+                </div>
+                <div>
+                  <label style={s.label}>Delivery Address</label>
+                  <input style={s.input} value={shippingInfo.address} onChange={e => setShippingInfo({...shippingInfo, address: e.target.value})} placeholder="Street, apartment, building" />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                  <div>
+                    <label style={s.label}>City</label>
+                    <input style={s.input} value={shippingInfo.city} onChange={e => setShippingInfo({...shippingInfo, city: e.target.value})} placeholder="Chennai" />
+                  </div>
+                  <div>
+                    <label style={s.label}>Pincode</label>
+                    <input style={s.input} value={shippingInfo.pincode} onChange={e => setShippingInfo({...shippingInfo, pincode: e.target.value})} placeholder="600001" />
+                  </div>
+                </div>
+                <div>
+                  <label style={s.label}>Phone</label>
+                  <input style={s.input} value={shippingInfo.phone} onChange={e => setShippingInfo({...shippingInfo, phone: e.target.value})} placeholder="+91 99999 00000" />
+                </div>
+                <button style={{ ...s.btn, alignSelf: "flex-start", marginTop: 8 }} onClick={() => setCheckoutStep(2)}>Continue →</button>
+              </div>
+            )}
+            {checkoutStep === 2 && (
+              <div>
+                <div style={{ background: LIGHT, padding: 24, marginBottom: 28, borderLeft: `3px solid ${GOLD}` }}>
+                  <div style={{ fontSize: 9, letterSpacing: "2px", color: GRAY, marginBottom: 10, textTransform: "uppercase" }}>Delivering to</div>
+                  <div style={{ fontSize: 15, fontWeight: 500 }}>{shippingInfo.name || "—"}</div>
+                  <div style={{ fontSize: 13, color: GRAY, marginTop: 4 }}>{shippingInfo.address}{shippingInfo.city && `, ${shippingInfo.city}`}{shippingInfo.pincode && ` — ${shippingInfo.pincode}`}</div>
+                  <div style={{ fontSize: 13, color: GRAY }}>{shippingInfo.phone}</div>
+                </div>
+                {cart.map((item, i) => (
+                  <div key={i} style={{ display: "flex", gap: 20, padding: "18px 0", borderBottom: "1px solid #f0f0f0" }}>
+                    <div style={{ fontSize: 36 }}>{item.image}</div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 500 }}>{item.name}</div>
+                      <div style={{ fontSize: 12, color: GRAY, marginTop: 3 }}>{item.color} · {item.size} · Qty {item.qty}</div>
+                    </div>
+                    <div style={{ fontSize: 14, color: GOLD, fontWeight: 600 }}>₹{(item.price * item.qty).toLocaleString()}</div>
+                  </div>
+                ))}
+                <div style={{ display: "flex", gap: 16, marginTop: 28 }}>
+                  <button style={s.btnOutline} onClick={() => setCheckoutStep(1)}>← Back</button>
+                  <button style={s.btn} onClick={() => setCheckoutStep(3)}>Confirm Order</button>
+                </div>
+              </div>
+            )}
+          </div>
+          <div style={{ background: LIGHT, padding: 32, alignSelf: "start" }}>
+            <div style={{ fontSize: 10, letterSpacing: "3px", textTransform: "uppercase", fontWeight: 600, marginBottom: 20 }}>Total</div>
+            <div style={{ fontSize: 32, color: GOLD, fontWeight: 600 }}>₹{cartTotal.toLocaleString()}</div>
+            <div style={{ fontSize: 11, color: GRAY, marginTop: 6 }}>Inclusive of all taxes & duties</div>
+            <div style={{ borderTop: "1px solid #ddd", marginTop: 24, paddingTop: 20, fontSize: 12, color: "#666", display: "flex", flexDirection: "column", gap: 8 }}>
+              <div>✓ Complimentary shipping</div>
+              <div>✓ {storeSettings.returnDays}-day hassle-free returns</div>
+              <div>✓ SSL encrypted checkout</div>
+              <div>✓ Luxury gift packaging included</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ─── RETURNS & TERMS ───────────────────────────────────────────────────────
+  const StaticPage = ({ type }) => {
+    const isReturns = type === "returns"
+    const items = isReturns ? [
+      { title: `${storeSettings.returnDays}-Day Return Window`, body: "We accept returns of unworn, unaltered items with original tags attached. Items must be in their original luxury packaging with all accessories included." },
+      { title: "How to Initiate a Return", body: `Contact us at ${storeSettings.email} or ${storeSettings.phone} with your order number. A prepaid return label will be emailed to you within 24 business hours.` },
+      { title: "Refund Timeline", body: "Once received and inspected, refunds are processed within 5–7 business days to your original payment method. You'll receive a confirmation email when processed." },
+      { title: "Exchanges", body: "One complimentary exchange is offered per order. Please indicate your preferred size or colour when contacting us to initiate the return." },
+      { title: "Non-Returnable Items", body: "Personalised and monogrammed pieces, intimate wear, fragrance, and final sale items are not eligible for return. Gift cards are non-refundable." },
+    ] : [
+      { title: "Acceptance of Terms", body: "By accessing and placing an order through The Shop, you confirm that you are of legal age and agree to these terms and conditions in full." },
+      { title: "Product Information", body: "We endeavour to represent all products accurately. Colours may vary slightly due to photography and screen calibration. We reserve the right to correct any errors." },
+      { title: "Orders & Payment", body: "All orders are subject to availability and payment confirmation. We reserve the right to refuse or cancel any order, in which case a full refund will be issued." },
+      { title: "Intellectual Property", body: "All creative content on this platform — photography, text, branding, and design — is the exclusive property of The Shop and may not be reproduced without written permission." },
+      { title: "Limitation of Liability", body: "The Shop shall not be liable for indirect, incidental, or consequential damages. Our liability is limited to the total value of your most recent order." },
+      { title: "Governing Law", body: "These terms are governed by the laws of India. Disputes shall fall under the exclusive jurisdiction of the courts of Chennai, Tamil Nadu." },
+    ]
+    return (
+      <div style={{ padding: "80px 40px", maxWidth: 760, margin: "0 auto" }}>
+        <div style={{ fontSize: 9, letterSpacing: "5px", color: GOLD, marginBottom: 16, textTransform: "uppercase" }}>{isReturns ? "Policy" : "Legal"}</div>
+        <h1 style={{ fontSize: 36, fontWeight: 300, marginBottom: 48 }}>{isReturns ? "Returns & Exchanges" : "Terms of Service"}</h1>
+        {items.map(item => (
+          <div key={item.title} style={{ borderBottom: "1px solid #eee", paddingBottom: 28, marginBottom: 28 }}>
+            <h3 style={{ fontSize: 15, fontWeight: 500, marginBottom: 10 }}>{item.title}</h3>
+            <p style={{ fontSize: 14, color: "#555", lineHeight: 1.9, margin: 0 }}>{item.body}</p>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  // ─── FOOTER ────────────────────────────────────────────────────────────────
+  const Footer = () => (
+    <footer style={{ background: BLACK, color: "#555", padding: "56px 40px 28px", borderTop: "1px solid #1a1a1a" }}>
+      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 56, marginBottom: 56 }}>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
+              <div style={{ width: 32, height: 32, background: GOLD, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: BLACK, fontSize: 16 }}>{storeSettings.logoChar}</div>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "4px", color: WHITE, lineHeight: 1.1 }}>{storeSettings.name.toUpperCase()}</div>
+                <div style={{ fontSize: 7, letterSpacing: "5px", color: GOLD }}>{storeSettings.tagline}</div>
+              </div>
+            </div>
+            <p style={{ fontSize: 13, lineHeight: 1.9, maxWidth: 280 }}>{storeSettings.address}</p>
+            <p style={{ fontSize: 13 }}>{storeSettings.email}</p>
+          </div>
+          {[
+            { title: "Shop", links: [["Men",()=>{setFilters({...filters,category:"Men"});go("shop")}],["Women",()=>{setFilters({...filters,category:"Women"});go("shop")}],["Kids",()=>{setFilters({...filters,category:"Kids"});go("shop")}],["Accessories",()=>{setFilters({...filters,category:"Accessories"});go("shop")}]] },
+            { title: "Help", links: [["Returns",()=>go("returns")],["Terms",()=>go("terms")],["Contact",()=>{}]] },
+            { title: "Social", links: [["Instagram",()=>{}],["Pinterest",()=>{}],["WhatsApp",()=>{}]] },
+          ].map(col => (
+            <div key={col.title}>
+              <div style={{ fontSize: 9, letterSpacing: "4px", color: GOLD, marginBottom: 20, textTransform: "uppercase" }}>{col.title}</div>
+              {col.links.map(([link, fn]) => <div key={link} style={{ fontSize: 13, marginBottom: 12, cursor: "pointer", transition: "color 0.15s" }} onClick={fn} onMouseEnter={e=>e.target.style.color=GOLD} onMouseLeave={e=>e.target.style.color="#555"}>{link}</div>)}
+            </div>
+          ))}
+        </div>
+        <div style={{ borderTop: "1px solid #1a1a1a", paddingTop: 24, display: "flex", justifyContent: "space-between", fontSize: 11 }}>
+          <span>© 2026 {storeSettings.name}. All rights reserved.</span>
+          <span style={{ color: GOLD, fontStyle: "italic" }}>Luxury is a state of mind.</span>
+        </div>
+      </div>
+    </footer>
+  )
+
+  // ─── ADMIN DASHBOARD ───────────────────────────────────────────────────────
+  const Dashboard = () => {
+    const todayRev = WEEKLY_DATA[6].revenue
+    const weekRev = WEEKLY_DATA.reduce((s,d)=>s+d.revenue,0)
+    const monthRev = MONTHLY_DATA.reduce((s,d)=>s+d.revenue,0)
+    const newOrders = orders.filter(o=>o.status==="new").length
+    return (
+      <div style={{ padding: "40px 48px", background: "#060606", minHeight: "calc(100vh - 64px)", color: WHITE }}>
+        <div style={{ marginBottom: 44 }}>
+          <div style={{ fontSize: 9, letterSpacing: "5px", color: GOLD }}>OVERVIEW</div>
+          <h2 style={{ fontSize: 26, fontWeight: 300, margin: "10px 0 0", color: WHITE }}>Dashboard</h2>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 16, marginBottom: 40 }}>
+          {[
+            { label: "Today's Revenue", value: `₹${(todayRev/1000).toFixed(0)}K`, sub: "+12% vs yesterday", accent: true },
+            { label: "This Week", value: `₹${(weekRev/100000).toFixed(1)}L`, sub: "7-day total" },
+            { label: "This Month", value: `₹${(monthRev/100000).toFixed(1)}L`, sub: "running total" },
+            { label: "New Orders", value: newOrders, sub: "awaiting action", urgent: newOrders > 0 },
+          ].map(c => (
+            <div key={c.label} style={{ background: "#0f0f0f", border: `1px solid ${c.urgent ? "#3a1a0a" : "#1a1a1a"}`, padding: "22px 24px" }}>
+              <div style={{ fontSize: 9, letterSpacing: "2.5px", color: "#444", marginBottom: 10, textTransform: "uppercase" }}>{c.label}</div>
+              <div style={{ fontSize: 30, fontWeight: 500, color: c.urgent ? "#ffb300" : GOLD }}>{c.value}</div>
+              <div style={{ fontSize: 10, color: "#444", marginTop: 6, letterSpacing: "0.5px" }}>{c.sub}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ background: "#0f0f0f", border: "1px solid #1a1a1a", padding: "32px 36px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 36 }}>
+            <div style={{ fontSize: 11, letterSpacing: "3px", textTransform: "uppercase", color: WHITE }}>Revenue</div>
+            <div style={{ display: "flex", gap: 4, background: "#161616", padding: 4 }}>
+              {["week","month"].map(v => (
+                <span key={v} onClick={() => setChartView(v)} style={{ fontSize: 10, letterSpacing: "1.5px", textTransform: "uppercase", cursor: "pointer", padding: "6px 16px", background: chartView===v ? GOLD : "transparent", color: chartView===v ? BLACK : "#555", fontWeight: chartView===v ? 600 : 400 }}>{v}</span>
+              ))}
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={chartView==="week" ? WEEKLY_DATA : MONTHLY_DATA} barCategoryGap="35%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#1a1a1a" vertical={false} />
+              <XAxis dataKey={chartView==="week" ? "day" : "month"} stroke="#333" tick={{ fill: "#444", fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis stroke="#333" tick={{ fill: "#444", fontSize: 11 }} tickFormatter={v=>`₹${(v/1000).toFixed(0)}K`} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: "#161616", border: "1px solid #2a2a2a", color: WHITE, fontSize: 12, borderRadius: 0 }} formatter={v=>[`₹${v.toLocaleString()}`,"Revenue"]} labelStyle={{ color: GOLD }} cursor={{ fill: "rgba(201,168,76,0.04)" }} />
+              <Bar dataKey="revenue" fill={GOLD} radius={[2,2,0,0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
+          {[
+            { label: "Top Seller", value: "Silk Evening Gown", sub: "₹18,000 · 12 sold this month" },
+            { label: "Low Stock Alert", value: `${products.filter(p=>p.stock<=5).length} items`, sub: products.filter(p=>p.stock<=5).map(p=>p.name).slice(0,2).join(", ") },
+          ].map(c => (
+            <div key={c.label} style={{ background: "#0f0f0f", border: "1px solid #1a1a1a", padding: "20px 24px", display: "flex", gap: 20, alignItems: "center" }}>
+              <div style={{ width: 40, height: 40, background: "#1a1a1a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>{c.label.includes("Top") ? "🏆" : "⚠"}</div>
+              <div>
+                <div style={{ fontSize: 9, letterSpacing: "2px", color: "#444", marginBottom: 6, textTransform: "uppercase" }}>{c.label}</div>
+                <div style={{ fontSize: 14, fontWeight: 500, color: GOLD }}>{c.value}</div>
+                <div style={{ fontSize: 11, color: "#444", marginTop: 3 }}>{c.sub}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  // ─── ADMIN INVENTORY ───────────────────────────────────────────────────────
+  const Inventory = () => (
+    <div style={{ padding: "40px 48px", background: "#060606", minHeight: "calc(100vh - 64px)", color: WHITE }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 36 }}>
+        <div>
+          <div style={{ fontSize: 9, letterSpacing: "5px", color: GOLD }}>STOCK CONTROL</div>
+          <h2 style={{ fontSize: 26, fontWeight: 300, margin: "10px 0 0", color: WHITE }}>Inventory</h2>
+        </div>
+        <div style={{ display: "flex", gap: 12 }}>
+          <button style={{ ...s.btnOutlineDark }}>↑ Bulk Upload CSV</button>
+          <button style={{ ...s.btnGold, padding: "10px 24px", fontSize: 10 }} onClick={() => setShowAddProduct(!showAddProduct)}>+ Add Product</button>
+        </div>
+      </div>
+      {products.some(p => p.stock <= 4) && (
+        <div style={{ background: "#1a1000", border: "1px solid #5a3a0a", padding: "14px 20px", marginBottom: 24, fontSize: 12, color: "#ffb300", letterSpacing: "0.5px" }}>
+          ⚠ &nbsp; Low stock: {products.filter(p=>p.stock<=4).map(p=>p.name).join(" · ")}
+        </div>
+      )}
+      {showAddProduct && (
+        <div style={{ background: "#0f0f0f", border: "1px solid #2a2a2a", padding: "28px 32px", marginBottom: 32 }}>
+          <div style={{ fontSize: 10, letterSpacing: "3px", marginBottom: 24, textTransform: "uppercase", color: GOLD }}>Add New Product</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+            {[
+              { label: "Product Name", key: "name", placeholder: "e.g. Silk Blouse" },
+              { label: "Price (₹)", key: "price", placeholder: "e.g. 5000" },
+              { label: "Initial Stock", key: "stock", placeholder: "e.g. 10" },
+            ].map(f => (
+              <div key={f.key}>
+                <label style={s.labelDark}>{f.label}</label>
+                <input style={s.inputDark} value={newProd[f.key]} onChange={e => setNewProd({...newProd, [f.key]: e.target.value})} placeholder={f.placeholder} />
+              </div>
+            ))}
+            <div>
+              <label style={s.labelDark}>Category</label>
+              <select style={{ ...s.inputDark }} value={newProd.category} onChange={e => setNewProd({...newProd, category: e.target.value})}>
+                {["Men","Women","Kids","Accessories"].map(c => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div style={{ gridColumn: "span 2" }}>
+              <label style={s.labelDark}>Description</label>
+              <input style={s.inputDark} value={newProd.description} onChange={e => setNewProd({...newProd, description: e.target.value})} placeholder="Short product description" />
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
+            <button style={s.btnGold} onClick={() => {
+              if (newProd.name && newProd.price) {
+                setProducts([...products, { id: products.length+1, ...newProd, price: Number(newProd.price), stock: Number(newProd.stock)||0, sizes: ["S","M","L"], colors: ["Black","White"], image: "✨", description: newProd.description||"A fine luxury piece." }])
+                setShowAddProduct(false)
+                setNewProd({ name:"", category:"Men", price:"", stock:"", description:"" })
+              }
+            }}>Save Product</button>
+            <button style={s.btnOutlineDark} onClick={() => setShowAddProduct(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      <div style={{ background: "#0f0f0f", border: "1px solid #1a1a1a", overflow: "hidden" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ borderBottom: "1px solid #1a1a1a", background: "#0a0a0a" }}>
+              {["Product","Category","Price","Stock","Status",""].map(h => (
+                <th key={h} style={{ padding: "14px 20px", textAlign: "left", fontSize: 9, letterSpacing: "2.5px", textTransform: "uppercase", color: "#444", fontWeight: 500 }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {products.map((p) => (
+              <tr key={p.id} style={{ borderBottom: "1px solid #0d0d0d" }}
+                onMouseEnter={e=>e.currentTarget.style.background="#111"} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+                <td style={{ padding: "16px 20px", fontSize: 14, color: WHITE }}><span style={{ marginRight: 10 }}>{p.image}</span>{p.name}</td>
+                <td style={{ padding: "16px 20px", fontSize: 10, color: "#555", letterSpacing: "2px", textTransform: "uppercase" }}>{p.category}</td>
+                <td style={{ padding: "16px 20px", fontSize: 14, color: GOLD, fontWeight: 600 }}>₹{p.price.toLocaleString()}</td>
+                <td style={{ padding: "16px 20px", fontSize: 14, color: p.stock <= 4 ? "#ffb300" : WHITE, fontWeight: p.stock <= 4 ? 600 : 400 }}>{p.stock}</td>
+                <td style={{ padding: "16px 20px" }}>
+                  <span style={{ fontSize: 9, padding: "4px 12px", letterSpacing: "1.5px", background: p.stock > 4 ? "#081a10" : "#1a0800", color: p.stock > 4 ? "#4caf50" : "#ffb300", border: `1px solid ${p.stock > 4 ? "#0d3a1a" : "#5a2a00"}`, textTransform: "uppercase" }}>
+                    {p.stock > 4 ? "In Stock" : "Low Stock"}
+                  </span>
+                </td>
+                <td style={{ padding: "16px 20px" }}>
+                  <span style={{ fontSize: 10, color: "#333", cursor: "pointer", letterSpacing: "1px" }}
+                    onClick={() => setProducts(products.map(pr => pr.id === p.id ? {...pr, stock: pr.stock + 10} : pr))}>+ Restock</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+
+  // ─── ADMIN ORDERS ──────────────────────────────────────────────────────────
+  const Orders = () => (
+    <div style={{ padding: "40px 48px", background: "#060606", minHeight: "calc(100vh - 64px)", color: WHITE }}>
+      <div style={{ marginBottom: 36 }}>
+        <div style={{ fontSize: 9, letterSpacing: "5px", color: GOLD }}>FULFILLMENT</div>
+        <h2 style={{ fontSize: 26, fontWeight: 300, margin: "10px 0 0", color: WHITE }}>Order Manager</h2>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 32 }}>
+        {["all","new","confirmed","shipped"].map(st => {
+          const cnt = st==="all" ? orders.length : orders.filter(o=>o.status===st).length
+          return <span key={st} onClick={() => setOrderFilter(st)} style={{ fontSize: 9, letterSpacing: "2px", textTransform: "uppercase", cursor: "pointer", padding: "8px 20px", background: orderFilter===st ? GOLD : "#0f0f0f", color: orderFilter===st ? BLACK : "#555", border: `1px solid ${orderFilter===st ? GOLD : "#1a1a1a"}`, fontWeight: orderFilter===st ? 700 : 400 }}>{st} ({cnt})</span>
+        })}
+      </div>
+      <div style={{ background: "#0f0f0f", border: "1px solid #1a1a1a" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ borderBottom: "1px solid #1a1a1a", background: "#0a0a0a" }}>
+              {["Order","Customer","Items","Amount","Date","Status","Action"].map(h => (
+                <th key={h} style={{ padding: "14px 20px", textAlign: "left", fontSize: 9, letterSpacing: "2.5px", textTransform: "uppercase", color: "#444", fontWeight: 500 }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filteredOrders.map(o => (
+              <tr key={o.id} style={{ borderBottom: "1px solid #0d0d0d" }}
+                onMouseEnter={e=>e.currentTarget.style.background="#111"} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+                <td style={{ padding: "16px 20px", fontSize: 12, color: GOLD, fontFamily: "monospace", letterSpacing: "1px" }}>{o.id}</td>
+                <td style={{ padding: "16px 20px", fontSize: 14, color: WHITE }}>{o.customer}</td>
+                <td style={{ padding: "16px 20px", fontSize: 12, color: "#555", maxWidth: 180 }}>{o.items}</td>
+                <td style={{ padding: "16px 20px", fontSize: 14, color: WHITE, fontWeight: 500 }}>₹{o.amount.toLocaleString()}</td>
+                <td style={{ padding: "16px 20px", fontSize: 11, color: "#444" }}>{o.date}</td>
+                <td style={{ padding: "16px 20px" }}><span style={statusStyle(o.status)}>{o.status}</span></td>
+                <td style={{ padding: "16px 20px" }}>
+                  {o.status === "new" && <button style={{ ...s.btnGold, padding: "6px 18px", fontSize: 9 }} onClick={() => setOrders(orders.map(x => x.id===o.id ? {...x,status:"confirmed"} : x))}>Confirm</button>}
+                  {o.status === "confirmed" && <button style={{ ...s.btnOutlineDark, padding: "6px 18px", color: "#64b5f6", borderColor: "#1a3a6a" }} onClick={() => setOrders(orders.map(x => x.id===o.id ? {...x,status:"shipped"} : x))}>Mark Shipped</button>}
+                  {o.status === "shipped" && <span style={{ fontSize: 10, color: "#333", letterSpacing: "1px" }}>Fulfilled ✓</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+
+  // ─── ADMIN SETTINGS ────────────────────────────────────────────────────────
+  const Settings = () => (
+    <div style={{ padding: "40px 48px", background: "#060606", minHeight: "calc(100vh - 64px)", color: WHITE }}>
+      <div style={{ marginBottom: 40 }}>
+        <div style={{ fontSize: 9, letterSpacing: "5px", color: GOLD }}>PREFERENCES</div>
+        <h2 style={{ fontSize: 26, fontWeight: 300, margin: "10px 0 0", color: WHITE }}>Store Settings</h2>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, maxWidth: 880 }}>
+        {[
+          { label: "Store Name", key: "name" },
+          { label: "Tagline", key: "tagline" },
+          { label: "Logo Character", key: "logoChar" },
+          { label: "Currency Code", key: "currency" },
+          { label: "Contact Email", key: "email" },
+          { label: "Contact Phone", key: "phone" },
+          { label: "Return Window (days)", key: "returnDays" },
+          { label: "Business Address", key: "address" },
+        ].map(f => (
+          <div key={f.key} style={f.key === "address" ? { gridColumn: "span 2" } : {}}>
+            <label style={s.labelDark}>{f.label}</label>
+            <input style={s.inputDark} value={storeSettings[f.key]} onChange={e => setStoreSettings({...storeSettings, [f.key]: e.target.value})} />
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 36, display: "flex", gap: 16, alignItems: "center" }}>
+        <button style={s.btnGold} onClick={() => { setSettingsSaved(true); setTimeout(() => setSettingsSaved(false), 2500) }}>
+          {settingsSaved ? "✓ Saved Successfully" : "Save Changes"}
+        </button>
+        {settingsSaved && <span style={{ fontSize: 12, color: "#4caf50", letterSpacing: "1px" }}>Changes applied to your storefront</span>}
+      </div>
+    </div>
+  )
+
+  return (
+    <div style={{ fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif", background: WHITE, minHeight: "100vh" }}>
+      <Nav />
+      {panel === "store" && <>
+        {storePage === "home" && <HomePage />}
+        {storePage === "shop" && <ShopPage />}
+        {storePage === "product" && <ProductPage />}
+        {storePage === "cart" && <CartPage />}
+        {storePage === "checkout" && <CheckoutPage />}
+        {storePage === "returns" && <StaticPage type="returns" />}
+        {storePage === "terms" && <StaticPage type="terms" />}
+        {storePage !== "checkout" && <Footer />}
+      </>}
+      {panel === "admin" && <>
+        {adminPage === "dashboard" && <Dashboard />}
+        {adminPage === "inventory" && <Inventory />}
+        {adminPage === "orders" && <Orders />}
+        {adminPage === "settings" && <Settings />}
+      </>}
+    </div>
+  )
+}
